@@ -12,8 +12,9 @@ package = tomllib.loads((root / "go-web/package.toml").read_text())
 group = composite["order"][0]["group"]
 assert group[1]["id"] == component["buildpack"]["id"]
 assert group[1]["version"] == component["buildpack"]["version"]
-assert package["dependencies"][0]["uri"].endswith("/node-engine-" + group[0]["version"] + ".cnb")
-assert package["dependencies"][2]["uri"].endswith("/go-" + group[2]["version"] + ".cnb")
+assert package["dependencies"][0]["uri"] == "docker://paketobuildpacks/node-engine:" + group[0]["version"]
+assert package["dependencies"][1]["uri"].endswith("/pnpm-assets:" + group[1]["version"])
+assert package["dependencies"][2]["uri"] == "docker://paketobuildpacks/go:" + group[2]["version"]
 
 with tempfile.TemporaryDirectory() as directory:
     app = pathlib.Path(directory)

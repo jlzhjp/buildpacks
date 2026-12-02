@@ -67,6 +67,8 @@ jobs:
           registry="ghcr.io/${GITHUB_REPOSITORY,,}"
           pack buildpack package "$registry/$COMPONENT:$VERSION" \
             --config "$COMPONENT/package.toml" \
+            --target linux/amd64 \
+            --target linux/arm64 \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --publish
