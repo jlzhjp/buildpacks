@@ -2,7 +2,7 @@ api = "0.10"
 
 [buildpack]
 id = "aliceworks/go-web"
-version = "0.2.0"
+version = "0.3.0"
 name = "Go with pnpm frontend assets"
 
 [[order]]
@@ -16,7 +16,7 @@ version = "0.1.0"
 
 [[order.group]]
 id = "aliceworks/pnpm-assets"
-version = "0.2.0"
+version = "0.3.0"
 
 [[order.group]]
 id = "paketo-buildpacks/go"

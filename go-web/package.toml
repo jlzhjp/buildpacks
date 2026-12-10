@@ -8,7 +8,7 @@ uri = "docker://paketobuildpacks/node-engine:8.12.0"
 uri = "docker://ghcr.io/jlzhjp/buildpacks/pnpm:0.1.0"
 
 [[dependencies]]
-uri = "docker://ghcr.io/jlzhjp/buildpacks/pnpm-assets:0.2.0"
+uri = "docker://ghcr.io/jlzhjp/buildpacks/pnpm-assets:0.3.0"
 
 [[dependencies]]
 uri = "docker://paketobuildpacks/go:4.23.3"

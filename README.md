@@ -33,7 +33,7 @@ builder = "paketobuildpacks/ubuntu-resolute-builder-buildpackless"
 exclude = [".git", "node_modules", "static", "dist"]
 
 [[io.buildpacks.group]]
-uri = "docker://aliceworks/go-web:0.2.0"
+uri = "docker://aliceworks/go-web:0.3.0"
 
 [[io.buildpacks.build.env]]
 name = "BP_NODE_VERSION"

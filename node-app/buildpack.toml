@@ -1,7 +1,7 @@
 api = "0.10"
 [buildpack]
 id = "aliceworks/node-app"
-version = "0.2.0"
+version = "0.3.0"
 name = "pnpm workspace application"
 [[targets]]
 os = "linux"
