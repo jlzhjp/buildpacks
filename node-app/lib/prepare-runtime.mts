@@ -34,7 +34,10 @@ function assertNoSymlinks(root: string, relativePath: string, label: string): fs
       throw new Error(`${label} must not traverse a symlink: ${relativePath}`);
     }
   }
-  return stat!;
+  if (!stat) {
+    throw new Error(`${label} cannot be empty`);
+  }
+  return stat;
 }
 
 function clean(dir: string, retained: string[], relative = ''): void {
@@ -49,20 +52,25 @@ function clean(dir: string, retained: string[], relative = ''): void {
 
 export function prepareRuntime(launchFile: string, selectedFile: string, root = process.cwd()): void {
   const packages = JSON.parse(fs.readFileSync(selectedFile, 'utf8')) as SelectedPackage[];
-  if (!Array.isArray(packages) || packages.length !== 1) {
+  const selected = Array.isArray(packages) && packages.length === 1 ? packages[0] : undefined;
+  if (!selected) {
     throw new Error('BP_PNPM_FILTER must select exactly one package');
   }
-  const pkg = JSON.parse(fs.readFileSync(path.join(packages[0].path, 'package.json'), 'utf8')) as PackageJson;
+  const pkg = JSON.parse(fs.readFileSync(path.join(selected.path, 'package.json'), 'utf8')) as PackageJson;
   const entries = Object.entries(pkg.scripts || {}).filter(([name]) => name.startsWith('buildpack:'));
   if (!entries.some(([name]) => name === 'buildpack:main')) {
     throw new Error('Missing buildpack:main script');
   }
 
-  const processes = entries.map(([name, script]) => {
+  const parsedEntries = entries.map(([name, script]) => {
     const type = name.slice('buildpack:'.length);
     if (!/^[a-z][a-z0-9-]*$/.test(type) || typeof script !== 'string' || !/^node [a-zA-Z0-9_./-]+$/.test(script)) {
       throw new Error(`Invalid direct process: ${name}=${String(script)}`);
     }
+    return { name, type, script };
+  });
+
+  const processes = parsedEntries.map(({ type, script }) => {
     const args = script.split(' ');
     return `[[processes]]\ntype = ${JSON.stringify(type)}\ncommand = [${args.map((arg) => JSON.stringify(arg)).join(', ')}]\ndefault = ${type === 'main'}\n`;
   });
@@ -78,8 +86,8 @@ export function prepareRuntime(launchFile: string, selectedFile: string, root = 
     return relative;
   });
 
-  for (const [name, script] of entries) {
-    const entry = normalizeRelativePath((script as string).slice('node '.length));
+  for (const { name, script } of parsedEntries) {
+    const entry = normalizeRelativePath(script.slice('node '.length));
     if (!retained.some((item) => entry === item || entry.startsWith(`${item}${path.sep}`))) {
       throw new Error(`Process ${name} is not included in buildpack.include`);
     }

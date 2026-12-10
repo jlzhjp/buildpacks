@@ -1,20 +1,72 @@
-pnpm_assets_version := `python3 -c 'import tomllib; print(tomllib.load(open("pnpm-assets/buildpack.toml", "rb"))["buildpack"]["version"], end="")'`
-go_web_version := `python3 -c 'import tomllib; print(tomllib.load(open("go-web/buildpack.toml", "rb"))["buildpack"]["version"], end="")'`
-node_app_version := `python3 -c 'import tomllib; print(tomllib.load(open("node-app/buildpack.toml", "rb"))["buildpack"]["version"], end="")'`
-
 default:
     @just --list
 
 check:
     bash -n pnpm-assets/bin/detect pnpm-assets/bin/build node-app/bin/detect node-app/bin/build
+    npm run typecheck
     python3 tests/check.py
+    go test ./...
+
+version component:
+    @python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["buildpack"]["version"])' "{{component}}/buildpack.toml"
+
+build-go component arch:
+    mkdir -p .build/{{component}}/linux-{{arch}}/bin
+    CGO_ENABLED=0 GOOS=linux GOARCH={{arch}} go build -trimpath -ldflags="-s -w" -o .build/{{component}}/linux-{{arch}}/bin/main ./{{component}}/cmd/main
+    ln -sf main .build/{{component}}/linux-{{arch}}/bin/detect
+    ln -sf main .build/{{component}}/linux-{{arch}}/bin/build
+    cp {{component}}/buildpack.toml .build/{{component}}/linux-{{arch}}/buildpack.toml
 
 package:
-    pack buildpack package aliceworks/pnpm-assets:{{pnpm_assets_version}} --config pnpm-assets/package.toml --target linux/amd64 --target linux/arm64
-    pack buildpack package aliceworks/go-web:{{go_web_version}} --config go-web/package.toml --target linux/amd64 --target linux/arm64
-    pack buildpack package aliceworks/node-app:{{node_app_version}} --config node-app/package.toml --target linux/amd64 --target linux/arm64
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for c in pnpm-assets go-web node-app; do
+        v=$({{just_executable()}} version "$c")
+        pack buildpack package "aliceworks/$c:$v" --config "$c/package.toml" --target linux/amd64 --target linux/arm64
+    done
+    host_arch=$(go env GOARCH)
+    for c in bun bun-app; do
+        v=$({{just_executable()}} version "$c")
+        {{just_executable()}} build-go "$c" "$host_arch"
+        pack buildpack package "aliceworks/$c:$v" --path ".build/$c/linux-$host_arch" --target "linux/$host_arch"
+    done
+
+[positional-arguments]
+publish-one component registry *flags:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    component="$1"
+    registry="$2"
+    shift 2
+    case "$component" in
+        pnpm-assets|go-web|node-app|bun|bun-app) ;;
+        *) echo "Unknown buildpack: $component" >&2; exit 1 ;;
+    esac
+    v=$({{just_executable()}} version "$component")
+    if [[ "$component" == "bun" || "$component" == "bun-app" ]]; then
+        for arch in amd64 arm64; do
+            {{just_executable()}} build-go "$component" "$arch"
+            pack buildpack package "$registry/$component:$v-$arch" \
+                --path ".build/$component/linux-$arch" \
+                --target "linux/$arch" \
+                "$@" \
+                --publish
+        done
+        docker buildx imagetools create -t "$registry/$component:$v" \
+            "$registry/$component:$v-amd64" \
+            "$registry/$component:$v-arm64"
+    else
+        pack buildpack package "$registry/$component:$v" \
+            --config "$component/package.toml" \
+            --target linux/amd64 \
+            --target linux/arm64 \
+            "$@" \
+            --publish
+    fi
 
 publish registry:
-    pack buildpack package {{quote(registry + "/pnpm-assets:" + pnpm_assets_version)}} --config pnpm-assets/package.toml --target linux/amd64 --target linux/arm64 --publish
-    pack buildpack package {{quote(registry + "/go-web:" + go_web_version)}} --config go-web/package.toml --target linux/amd64 --target linux/arm64 --publish
-    pack buildpack package {{quote(registry + "/node-app:" + node_app_version)}} --config node-app/package.toml --target linux/amd64 --target linux/arm64 --publish
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for c in pnpm-assets go-web node-app bun bun-app; do
+        {{just_executable()}} publish-one "$c" {{quote(registry)}}
+    done

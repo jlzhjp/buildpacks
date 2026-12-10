@@ -10,7 +10,7 @@ import tomllib
 root = pathlib.Path(__file__).resolve().parents[1]
 manifests = {
     name: tomllib.loads((root / name / "buildpack.toml").read_text())
-    for name in ("pnpm-assets", "go-web", "node-app")
+    for name in ("pnpm-assets", "go-web", "node-app", "bun", "bun-app")
 }
 for name, manifest in manifests.items():
     assert manifest["buildpack"]["id"].startswith("aliceworks/"), f"{name} missing aliceworks/ prefix"
@@ -33,16 +33,16 @@ with tempfile.TemporaryDirectory() as directory:
     pnpm_detect = root / "pnpm-assets/bin/detect"
     node_detect = root / "node-app/bin/detect"
 
-    assert subprocess.run([pnpm_detect], cwd=app, env=env).returncode == 100
+    assert subprocess.run([pnpm_detect], check=False, cwd=app, env=env).returncode == 100
     (app / "package.json").write_text("{}")
-    assert subprocess.run([pnpm_detect], cwd=app, env=env).returncode == 100
+    assert subprocess.run([pnpm_detect], check=False, cwd=app, env=env).returncode == 100
     (app / "pnpm-lock.yaml").touch()
     subprocess.run([pnpm_detect], cwd=app, env=env, check=True)
     pnpm_reqs = tomllib.loads(plan.read_text())["requires"]
     assert {item["name"] for item in pnpm_reqs} == {"node", "npm"}
     assert all(item["metadata"] == {"build": True, "launch": False} for item in pnpm_reqs)
 
-    assert subprocess.run([node_detect], cwd=app, env=env).returncode == 100
+    assert subprocess.run([node_detect], check=False, cwd=app, env=env).returncode == 100
     subprocess.run([node_detect], cwd=app, env={**env, "BP_PNPM_FILTER": "example"}, check=True)
     node_reqs = {item["name"]: item["metadata"] for item in tomllib.loads(plan.read_text())["requires"]}
     assert node_reqs == {
@@ -110,13 +110,13 @@ with tempfile.TemporaryDirectory() as directory:
     selected.write_text(json.dumps([{"path": str(package_dir)}]))
     script = root / "node-app/lib/prepare-runtime.mts"
 
-    assert subprocess.run(["node", script, launch, selected], cwd=app, capture_output=True).returncode != 0
+    assert subprocess.run(["node", script, launch, selected], check=False, cwd=app, capture_output=True).returncode != 0
     assert (app / "src/private").exists()
 
     metadata["scripts"]["buildpack:link"] = "node apps/example/dist/link.mjs"
     metadata["buildpack"]["include"] = ["apps/example/dist"]
     (package_dir / "package.json").write_text(json.dumps(metadata))
-    assert subprocess.run(["node", script, launch, selected], cwd=app, capture_output=True).returncode != 0
+    assert subprocess.run(["node", script, launch, selected], check=False, cwd=app, capture_output=True).returncode != 0
     assert (app / "src/private").exists()
 
     del metadata["scripts"]["buildpack:link"]

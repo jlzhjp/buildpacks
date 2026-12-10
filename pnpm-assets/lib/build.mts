@@ -21,7 +21,7 @@ export function readPackageManager(cwd = process.cwd()): string {
 function readCachedKey(tomlPath: string): string | null {
   if (!fs.existsSync(tomlPath)) return null;
   const match = fs.readFileSync(tomlPath, 'utf8').match(/^cache_key\s*=\s*("(?:[^"\\]|\\.)*")\s*$/m);
-  return match ? (JSON.parse(match[1]) as string) : null;
+  return match?.[1] ? (JSON.parse(match[1]) as string) : null;
 }
 
 export function ensureCorepack(layersDir: string, packageManager: string): {

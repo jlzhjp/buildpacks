@@ -1,1 +1,3 @@
 .pack-tmp/
+.build/
+node_modules/

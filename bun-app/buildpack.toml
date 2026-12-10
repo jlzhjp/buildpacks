@@ -1,0 +1,14 @@
+api = "0.10"
+
+[buildpack]
+id = "aliceworks/bun-app"
+version = "0.1.0"
+name = "Bun application"
+
+[[targets]]
+os = "linux"
+arch = "amd64"
+
+[[targets]]
+os = "linux"
+arch = "arm64"
