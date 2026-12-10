@@ -2,13 +2,23 @@
 
 Reusable Cloud Native Buildpacks under the `aliceworks/` namespace:
 
-- `aliceworks/pnpm-assets`: installs Corepack and pnpm from `packageManager`, installs locked dependencies, runs the build script, and removes `node_modules` (`launch = false`).
-- `aliceworks/go-web`: composes Paketo Node Engine, `aliceworks/pnpm-assets`, and Paketo Go so only the compiled Go binary ships at runtime.
-- `aliceworks/node-app`: selects a pnpm workspace package via `BP_PNPM_FILTER`, builds it, registers `buildpack:<name>` processes, and keeps only `buildpack.include` paths.
+- `aliceworks/pnpm`: downloads, verifies (SHA-512), and caches `pnpm` directly from the npm registry without Corepack.
+- `aliceworks/pnpm-assets`: installs locked dependencies with `pnpm`, runs the build script, and removes `node_modules` (`launch = false`).
+- `aliceworks/go-web`: composes Paketo Node Engine, `aliceworks/pnpm`, `aliceworks/pnpm-assets`, and Paketo Go so only the compiled Go binary ships at runtime.
+- `aliceworks/node-app`: selects a pnpm workspace package via `BP_PNPM_FILTER`, builds it with `pnpm`, registers `buildpack:<name>` processes, and keeps only `buildpack.include` paths.
 - `aliceworks/bun`: installs and caches the Bun runtime (`bun` and `bunx`), providing it at build and/or launch via the Build Plan.
 - `aliceworks/bun-app`: installs Bun dependencies, optionally selects a workspace package via `BP_BUN_FILTER`, builds, registers `buildpack:<name>` processes, and keeps only `buildpack.include` paths.
 
 > `aliceworks/pnpm-assets` and `aliceworks/node-app` run native TypeScript build scripts and require Node.js ≥ 22.18 (for example `BP_NODE_VERSION = "24.*"`).
+
+## `pnpm` usage
+
+`aliceworks/pnpm` provides `pnpm` (and `pnpx`) for downstream buildpacks and skips detection when `package.json` configures a different package manager. Version resolution checks `BP_PNPM_VERSION`, `devEngines.packageManager` (`name = "pnpm"`, object or array, SemVer ranges supported), legacy `packageManager` (`pnpm@<version>`), then the buildpack default.
+
+| Setting | Purpose |
+| --- | --- |
+| `BP_PNPM_VERSION` | Exact pnpm version or SemVer range (e.g. `12.6.0`, `^11.0.0`). |
+| `BP_PNPM_REGISTRY_URL` | Override npm registry base URL (defaults to `npm_config_registry` or `https://registry.npmjs.org`). |
 
 ## `go-web` usage
 
@@ -36,14 +46,14 @@ value = "-tags=release -trimpath"
 
 | Setting | Purpose |
 | --- | --- |
-| `packageManager` | Exact `pnpm@<version>` in `package.json` (required by `pnpm-assets`). |
+| `devEngines.packageManager` / `packageManager` | Optional pnpm version constraint in `package.json`. |
 | `BP_PNPM_BUILD_SCRIPT` | Package script to run; defaults to `build`. |
 | `BP_NODE_VERSION` | Node version constraint for Paketo Node Engine. |
 | `BP_GO_BUILD_FLAGS` / `BP_GO_TARGETS` | Passed through to Paketo Go. |
 
 ## `node-app` usage
 
-Include Paketo Node Engine before `aliceworks/node-app` and set `BP_PNPM_FILTER`. Define `buildpack:main` (default) and optional `buildpack:<name>` scripts as `node <path>` commands relative to the workspace root, along with `buildpack.include` paths to retain:
+Include Paketo Node Engine and `aliceworks/pnpm` before `aliceworks/node-app`, and set `BP_PNPM_FILTER`. Define `buildpack:main` (default) and optional `buildpack:<name>` scripts as `node <path>` commands relative to the workspace root, along with `buildpack.include` paths to retain:
 
 ```json
 {
@@ -54,7 +64,7 @@ Include Paketo Node Engine before `aliceworks/node-app` and set `BP_PNPM_FILTER`
 
 ## `bun` & `bun-app` usage
 
-Include `aliceworks/bun` before `aliceworks/bun-app`. Version resolution checks `BP_BUN_VERSION`, `.bun-version`, `package.json` `packageManager` (`bun@<version>`), then the buildpack default.
+Include `aliceworks/bun` before `aliceworks/bun-app`. Version resolution checks `BP_BUN_VERSION`, `.bun-version`, `devEngines.packageManager` (`name = "bun"`, object or array, exact version or omitted for default), `package.json` `packageManager` (`bun@<version>`), then the buildpack default.
 
 | Setting | Purpose |
 | --- | --- |
@@ -80,4 +90,4 @@ just check
 just package
 ```
 
-Push a `<buildpack>/v<version>` tag matching `buildpack.toml` (e.g. `bun/v0.1.0`) to publish multi-arch images to GHCR via `.github/workflows/publish.yml`.
+Push a `<buildpack>/v<version>` tag matching `buildpack.toml` (e.g. `pnpm/v0.1.0`) to publish multi-arch images to GHCR via `.github/workflows/publish.yml`.

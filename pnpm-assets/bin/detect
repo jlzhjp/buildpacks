@@ -10,7 +10,7 @@ build = true
 launch = false
 
 [[requires]]
-name = "npm"
+name = "pnpm"
 [requires.metadata]
 build = true
 launch = false

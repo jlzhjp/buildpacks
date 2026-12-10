@@ -10,20 +10,25 @@ import tomllib
 root = pathlib.Path(__file__).resolve().parents[1]
 manifests = {
     name: tomllib.loads((root / name / "buildpack.toml").read_text())
-    for name in ("pnpm-assets", "go-web", "node-app", "bun", "bun-app")
+    for name in ("pnpm", "pnpm-assets", "go-web", "node-app", "bun", "bun-app")
 }
 for name, manifest in manifests.items():
     assert manifest["buildpack"]["id"].startswith("aliceworks/"), f"{name} missing aliceworks/ prefix"
 
+pnpm_bp = manifests["pnpm"]
 component = manifests["pnpm-assets"]
 composite = manifests["go-web"]
 package = tomllib.loads((root / "go-web/package.toml").read_text())
 group = composite["order"][0]["group"]
-assert group[1]["id"] == component["buildpack"]["id"]
-assert group[1]["version"] == component["buildpack"]["version"]
+assert len(group) == 4 and len(package["dependencies"]) == 4
+assert group[1]["id"] == pnpm_bp["buildpack"]["id"]
+assert group[1]["version"] == pnpm_bp["buildpack"]["version"]
+assert group[2]["id"] == component["buildpack"]["id"]
+assert group[2]["version"] == component["buildpack"]["version"]
 assert package["dependencies"][0]["uri"] == "docker://paketobuildpacks/node-engine:" + group[0]["version"]
-assert package["dependencies"][1]["uri"].endswith("/pnpm-assets:" + group[1]["version"])
-assert package["dependencies"][2]["uri"] == "docker://paketobuildpacks/go:" + group[2]["version"]
+assert package["dependencies"][1]["uri"].endswith("/pnpm:" + group[1]["version"])
+assert package["dependencies"][2]["uri"].endswith("/pnpm-assets:" + group[2]["version"])
+assert package["dependencies"][3]["uri"] == "docker://paketobuildpacks/go:" + group[3]["version"]
 
 with tempfile.TemporaryDirectory() as directory:
     app = pathlib.Path(directory)
@@ -39,7 +44,7 @@ with tempfile.TemporaryDirectory() as directory:
     (app / "pnpm-lock.yaml").touch()
     subprocess.run([pnpm_detect], cwd=app, env=env, check=True)
     pnpm_reqs = tomllib.loads(plan.read_text())["requires"]
-    assert {item["name"] for item in pnpm_reqs} == {"node", "npm"}
+    assert {item["name"] for item in pnpm_reqs} == {"node", "pnpm"}
     assert all(item["metadata"] == {"build": True, "launch": False} for item in pnpm_reqs)
 
     assert subprocess.run([node_detect], check=False, cwd=app, env=env).returncode == 100
@@ -47,7 +52,7 @@ with tempfile.TemporaryDirectory() as directory:
     node_reqs = {item["name"]: item["metadata"] for item in tomllib.loads(plan.read_text())["requires"]}
     assert node_reqs == {
         "node": {"build": True, "launch": True},
-        "npm": {"build": True, "launch": False},
+        "pnpm": {"build": True, "launch": False},
     }
 
 ts_check = """
@@ -59,17 +64,9 @@ import { pathToFileURL } from 'node:url';
 
 for (const rel of ['pnpm-assets/lib/build.mts', 'node-app/lib/build.mts']) {
   const mod = await import(pathToFileURL(path.resolve(rel)).href);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bp-check-'));
-  try {
-    fs.writeFileSync(path.join(tmp, 'package.json'), JSON.stringify({ packageManager: 'pnpm@10.12.1' }));
-    assert.equal(mod.readPackageManager(tmp), 'pnpm@10.12.1');
-    fs.writeFileSync(path.join(tmp, 'package.json'), JSON.stringify({ packageManager: 'pnpm@10.12.1+sha512.abc' }));
-    assert.equal(mod.readPackageManager(tmp), 'pnpm@10.12.1+sha512.abc');
-    for (const bad of ['pnpm@', 'pnpm@^10', 'npm@10.0.0']) {
-      fs.writeFileSync(path.join(tmp, 'package.json'), JSON.stringify({ packageManager: bad }));
-      assert.throws(() => mod.readPackageManager(tmp));
-    }
-    if (mod.removeNodeModules) {
+  if (mod.removeNodeModules) {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bp-check-'));
+    try {
       fs.mkdirSync(path.join(tmp, 'node_modules/pkg'), { recursive: true });
       fs.mkdirSync(path.join(tmp, 'sub/node_modules/pkg'), { recursive: true });
       fs.writeFileSync(path.join(tmp, 'sub/keep.txt'), 'ok');
@@ -77,9 +74,9 @@ for (const rel of ['pnpm-assets/lib/build.mts', 'node-app/lib/build.mts']) {
       assert.equal(fs.existsSync(path.join(tmp, 'node_modules')), false);
       assert.equal(fs.existsSync(path.join(tmp, 'sub/node_modules')), false);
       assert.equal(fs.existsSync(path.join(tmp, 'sub/keep.txt')), true);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
     }
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
   }
 }
 """

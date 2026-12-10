@@ -17,6 +17,7 @@ import (
 	"github.com/buildpacks/libcnb/v2"
 	"github.com/buildpacks/libcnb/v2/log"
 	"github.com/jlzhjp/buildpacks/bun/internal"
+	"github.com/jlzhjp/buildpacks/internal/pkgmanager"
 )
 
 func mustWriteFile(t *testing.T, path, content string) {
@@ -43,7 +44,11 @@ func TestResolveVersion(t *testing.T) {
 
 	assertResolvedVersion(t, dir, getenv, "1.3.5")
 
-	mustWriteFile(t, filepath.Join(dir, "package.json"), `{"packageManager":"bun@1.2.10+sha512.abc"}`)
+	mustWriteFile(
+		t,
+		filepath.Join(dir, "package.json"),
+		`{"packageManager":"bun@1.2.10+sha512.`+strings.Repeat("ab", 64)+`"}`,
+	)
 	assertResolvedVersion(t, dir, getenv, "1.2.10")
 
 	mustWriteFile(t, filepath.Join(dir, ".bun-version"), "v1.2.15\n")
@@ -55,6 +60,40 @@ func TestResolveVersion(t *testing.T) {
 	env["BP_BUN_VERSION"] = "^1.3.0"
 	if _, err := internal.ResolveVersion(dir, getenv, "1.3.5"); err == nil {
 		t.Fatal("expected error for semver range")
+	}
+
+	devDir := t.TempDir()
+	mustWriteFile(
+		t,
+		filepath.Join(devDir, "package.json"),
+		`{"packageManager":"bun@1.2.10","devEngines":{"packageManager":{"name":"bun","version":"1.3.2"}}}`,
+	)
+	assertResolvedVersion(t, devDir, func(string) string { return "" }, "1.3.2")
+
+	arrDir := t.TempDir()
+	mustWriteFile(
+		t,
+		filepath.Join(arrDir, "package.json"),
+		`{"devEngines":{"packageManager":[{"name":"pnpm","version":"12.6.0"},{"name":"bun","version":"1.3.4"}]}}`,
+	)
+	assertResolvedVersion(t, arrDir, func(string) string { return "" }, "1.3.4")
+
+	noVerDir := t.TempDir()
+	mustWriteFile(t, filepath.Join(noVerDir, "package.json"), `{"devEngines":{"packageManager":{"name":"bun"}}}`)
+	assertResolvedVersion(t, noVerDir, func(string) string { return "" }, "1.3.5")
+
+	otherDir := t.TempDir()
+	mustWriteFile(t, filepath.Join(otherDir, "package.json"), `{"devEngines":{"packageManager":{"name":"pnpm"}}}`)
+	assertResolvedVersion(t, otherDir, func(string) string { return "" }, "1.3.5")
+
+	rangeDir := t.TempDir()
+	mustWriteFile(
+		t,
+		filepath.Join(rangeDir, "package.json"),
+		`{"devEngines":{"packageManager":{"name":"bun","version":"^1.3.0"}}}`,
+	)
+	if _, err := internal.ResolveVersion(rangeDir, func(string) string { return "" }, "1.3.5"); err == nil {
+		t.Fatal("expected error for semver range in devEngines.packageManager")
 	}
 }
 
@@ -111,6 +150,42 @@ func TestDetect(t *testing.T) {
 	}
 	if !res.Pass || len(res.Plans) != 2 || len(res.Plans[1].Requires) != 1 {
 		t.Fatalf("unexpected bun.lock detect result: %+v", res)
+	}
+
+	devObjDir := t.TempDir()
+	mustWriteFile(
+		t,
+		filepath.Join(devObjDir, "package.json"),
+		`{"devEngines":{"packageManager":{"name":"bun","version":"1.3.2"}}}`,
+	)
+	resObj, err := internal.Detect(libcnb.DetectContext{ApplicationPath: devObjDir, Logger: log.NewDiscard()})
+	if err != nil || !resObj.Pass || len(resObj.Plans) != 2 {
+		t.Fatalf("unexpected devEngines object detect result: (%+v, %v)", resObj, err)
+	}
+	meta := resObj.Plans[1].Requires[0].Metadata
+	if meta["version"] != "1.3.2" || meta["version-source"] != pkgmanager.SourceDevEngines {
+		t.Fatalf("unexpected metadata for devEngines bun object: %+v", meta)
+	}
+
+	devArrDir := t.TempDir()
+	mustWriteFile(
+		t,
+		filepath.Join(devArrDir, "package.json"),
+		`{"devEngines":{"packageManager":[{"name":"npm","version":"10.0.0"},{"name":"bun","version":"1.3.4"}]}}`,
+	)
+	resArr, err := internal.Detect(libcnb.DetectContext{ApplicationPath: devArrDir, Logger: log.NewDiscard()})
+	if err != nil || !resArr.Pass || len(resArr.Plans) != 2 {
+		t.Fatalf("unexpected devEngines array detect result: (%+v, %v)", resArr, err)
+	}
+	if resArr.Plans[1].Requires[0].Metadata["version"] != "1.3.4" {
+		t.Fatalf("unexpected metadata for devEngines bun array: %+v", resArr.Plans[1].Requires[0].Metadata)
+	}
+
+	pnpmDir := t.TempDir()
+	mustWriteFile(t, filepath.Join(pnpmDir, "package.json"), `{"devEngines":{"packageManager":{"name":"pnpm"}}}`)
+	resPnpm, err := internal.Detect(libcnb.DetectContext{ApplicationPath: pnpmDir, Logger: log.NewDiscard()})
+	if err != nil || !resPnpm.Pass || len(resPnpm.Plans) != 1 {
+		t.Fatalf("expected passive 1-plan detect result for pnpm manager, got (%+v, %v)", resPnpm, err)
 	}
 }
 

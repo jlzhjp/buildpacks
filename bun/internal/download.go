@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +15,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/jlzhjp/buildpacks/internal/pkgmanager"
 )
 
 const (
@@ -37,54 +38,53 @@ func normalizeVersion(raw string) (string, error) {
 	return v, nil
 }
 
-func readPackageManagerVersion(appDir string) (string, bool, error) {
-	data, err := os.ReadFile(filepath.Join(appDir, "package.json"))
+func readPackageManagerVersion(appDir string) (string, string, bool, error) {
+	spec, err := pkgmanager.Resolve(appDir, bunDependency)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return "", false, nil
-		}
-		return "", false, fmt.Errorf("read package.json: %w", err)
+		return "", "", false, err
 	}
-
-	var pkg struct {
-		PackageManager string `json:"packageManager"`
+	if !spec.Found || spec.Version == "" {
+		return "", "", false, nil
 	}
-	if unmarshalErr := json.Unmarshal(data, &pkg); unmarshalErr != nil {
-		return "", false, fmt.Errorf("parse package.json: %w", unmarshalErr)
+	ver, normErr := normalizeVersion(spec.Version)
+	if normErr != nil {
+		return "", "", false, normErr
 	}
-
-	raw, ok := strings.CutPrefix(pkg.PackageManager, "bun@")
-	if !ok {
-		return "", false, nil
-	}
-	if idx := strings.IndexByte(raw, '+'); idx >= 0 {
-		raw = raw[:idx]
-	}
-	ver, err := normalizeVersion(raw)
-	if err != nil {
-		return "", false, err
-	}
-	return ver, true, nil
+	return ver, spec.Source, true, nil
 }
 
-// ResolveVersion picks the Bun version from BP_BUN_VERSION, .bun-version, package.json, or defaultVersion.
-func ResolveVersion(appDir string, getenv func(string) string, defaultVersion string) (string, error) {
+func resolveVersionWithSource(appDir string, getenv func(string) string) (string, string, error) {
 	if raw := strings.TrimSpace(getenv("BP_BUN_VERSION")); raw != "" {
-		return normalizeVersion(raw)
+		ver, err := normalizeVersion(raw)
+		return ver, "BP_BUN_VERSION", err
 	}
 
 	data, err := os.ReadFile(filepath.Join(appDir, ".bun-version"))
 	if err == nil {
 		if raw := strings.TrimSpace(string(data)); raw != "" {
-			return normalizeVersion(raw)
+			ver, normErr := normalizeVersion(raw)
+			return ver, ".bun-version", normErr
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("read .bun-version: %w", err)
+		return "", "", fmt.Errorf("read .bun-version: %w", err)
 	}
 
-	if ver, ok, pmErr := readPackageManagerVersion(appDir); pmErr != nil {
-		return "", pmErr
+	if ver, source, ok, pmErr := readPackageManagerVersion(appDir); pmErr != nil {
+		return "", "", pmErr
 	} else if ok {
+		return ver, source, nil
+	}
+
+	return "", "", nil
+}
+
+// ResolveVersion picks the Bun version from BP_BUN_VERSION, .bun-version, package.json, or defaultVersion.
+func ResolveVersion(appDir string, getenv func(string) string, defaultVersion string) (string, error) {
+	ver, _, err := resolveVersionWithSource(appDir, getenv)
+	if err != nil {
+		return "", err
+	}
+	if ver != "" {
 		return ver, nil
 	}
 

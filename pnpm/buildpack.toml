@@ -1,0 +1,17 @@
+api = "0.10"
+
+[buildpack]
+id = "aliceworks/pnpm"
+version = "0.1.0"
+name = "pnpm package manager"
+
+[[targets]]
+os = "linux"
+arch = "amd64"
+
+[[targets]]
+os = "linux"
+arch = "arm64"
+
+[metadata]
+default-version = "12.6.0"

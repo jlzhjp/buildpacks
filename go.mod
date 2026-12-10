@@ -2,7 +2,10 @@ module github.com/jlzhjp/buildpacks
 
 go 1.27.4
 
-require github.com/buildpacks/libcnb/v2 v2.1.0
+require (
+	github.com/Masterminds/semver/v3 v3.5.0
+	github.com/buildpacks/libcnb/v2 v2.1.0
+)
 
 require (
 	github.com/BurntSushi/toml v1.5.0 // indirect

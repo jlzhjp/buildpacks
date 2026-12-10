@@ -8,7 +8,7 @@ name = "node"
 build = true
 launch = true
 [[requires]]
-name = "npm"
+name = "pnpm"
 [requires.metadata]
 build = true
 launch = false

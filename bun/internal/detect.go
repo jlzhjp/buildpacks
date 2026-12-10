@@ -1,12 +1,12 @@
 package internal
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/buildpacks/libcnb/v2"
+	"github.com/jlzhjp/buildpacks/internal/pkgmanager"
 )
 
 const bunDependency = "bun"
@@ -29,37 +29,35 @@ func hasBunMarker(appDir string, getenv func(string) string) bool {
 			return true
 		}
 	}
-	data, err := os.ReadFile(filepath.Join(appDir, "package.json"))
-	if err != nil {
-		return false
-	}
-	var pkg struct {
-		PackageManager string `json:"packageManager"`
-	}
-	if unmarshalErr := json.Unmarshal(data, &pkg); unmarshalErr != nil {
-		return false
-	}
-	return strings.HasPrefix(pkg.PackageManager, "bun@")
+	spec, err := pkgmanager.Resolve(appDir, bunDependency)
+	return err == nil && spec.Found
 }
 
 // Detect always provides bun and adds a standalone build+launch plan when Bun markers are present.
 func Detect(context libcnb.DetectContext) (libcnb.DetectResult, error) {
+	getenv := envGetter(context.Platform.Environment)
 	plans := []libcnb.BuildPlan{
 		{
 			Provides: []libcnb.BuildPlanProvide{{Name: bunDependency}},
 		},
 	}
 
-	if hasBunMarker(context.ApplicationPath, envGetter(context.Platform.Environment)) {
+	if hasBunMarker(context.ApplicationPath, getenv) {
+		meta := map[string]any{
+			"build":  true,
+			"launch": true,
+		}
+		if ver, source, err := resolveVersionWithSource(context.ApplicationPath, getenv); err == nil && ver != "" {
+			meta["version"] = ver
+			meta["version-source"] = source
+		}
+
 		plans = append(plans, libcnb.BuildPlan{
 			Provides: []libcnb.BuildPlanProvide{{Name: bunDependency}},
 			Requires: []libcnb.BuildPlanRequire{
 				{
-					Name: bunDependency,
-					Metadata: map[string]any{
-						"build":  true,
-						"launch": true,
-					},
+					Name:     bunDependency,
+					Metadata: meta,
 				},
 			},
 		})
