@@ -6,6 +6,8 @@ Reusable Cloud Native Buildpacks under the `aliceworks/` namespace:
 - `aliceworks/go-web`: composes Paketo Node Engine, `aliceworks/pnpm-assets`, and Paketo Go so only the compiled Go binary ships at runtime.
 - `aliceworks/node-app`: selects a pnpm workspace package via `BP_PNPM_FILTER`, builds it, registers `buildpack:<name>` processes, and keeps only `buildpack.include` paths.
 
+> `aliceworks/pnpm-assets` and `aliceworks/node-app` run native TypeScript build scripts and require Node.js ≥ 22.18 (for example `BP_NODE_VERSION = "24.*"`).
+
 ## `go-web` usage
 
 In an application's `project.toml`:

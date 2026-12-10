@@ -1,22 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
-layers=$(cd "$1" && pwd)
-: "${BP_PNPM_FILTER:?Set BP_PNPM_FILTER}"
-tool_layer="$layers/corepack"
-store_layer="$layers/store"
-mkdir -p "$tool_layer" "$store_layer"
-npm install --prefix "$tool_layer" --no-audit --no-fund corepack@0.36.0
-cat > "$tool_layer.toml" <<'LAYER'
-[types]
-build = true
-cache = true
-LAYER
-cat > "$store_layer.toml" <<'LAYER'
-[types]
-cache = true
-LAYER
-export PATH="$tool_layer/node_modules/.bin:$PATH" COREPACK_HOME="$tool_layer/home" CI=true
-corepack pnpm --filter "${BP_PNPM_FILTER}..." install --store-dir "$store_layer" --frozen-lockfile
-corepack pnpm --filter "$BP_PNPM_FILTER" build
-corepack pnpm --filter "$BP_PNPM_FILTER" list --depth -1 --json > "$layers/selected.json"
-node "$(dirname "$0")/../lib/prepare-runtime.cjs" "$layers/launch.toml" "$layers/selected.json"
+
+exec node "${CNB_BUILDPACK_DIR:-$(cd "$(dirname "$0")/.." && pwd)}/lib/build.mts" "$@"
