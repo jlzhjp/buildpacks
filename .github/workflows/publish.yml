@@ -47,7 +47,7 @@ jobs:
           component=${RELEASE_TAG%%/*}
           tag_version=${RELEASE_TAG#*/}
           case "$component" in
-            pnpm|pnpm-assets|go-web|node-app|bun|bun-app) ;;
+            pnpm|pnpm-assets|go-web|node-app|bun|bun-app|bun-external) ;;
             *) echo "Unknown buildpack: $component" >&2; exit 1 ;;
           esac
           version=$(just version "$component")
@@ -57,7 +57,7 @@ jobs:
           fi
           printf 'component=%s\nversion=%s\n' "$component" "$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v5
-        if: steps.release.outputs.component == 'pnpm' || steps.release.outputs.component == 'bun' || steps.release.outputs.component == 'bun-app'
+        if: steps.release.outputs.component == 'pnpm' || steps.release.outputs.component == 'bun' || steps.release.outputs.component == 'bun-app' || steps.release.outputs.component == 'bun-external'
         with:
           go-version-file: go.mod
       - name: Install pack
