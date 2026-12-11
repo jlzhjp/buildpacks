@@ -1,0 +1,14 @@
+api = "0.10"
+
+[buildpack]
+id = "aliceworks/bun-external"
+version = "0.1.0"
+name = "Bun external dependencies"
+
+[[targets]]
+os = "linux"
+arch = "amd64"
+
+[[targets]]
+os = "linux"
+arch = "arm64"

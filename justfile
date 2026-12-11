@@ -25,7 +25,7 @@ package:
         pack buildpack package "aliceworks/$c:$v" --config "$c/package.toml" --target linux/amd64 --target linux/arm64
     done
     host_arch=$(go env GOARCH)
-    for c in pnpm bun bun-app; do
+    for c in pnpm bun bun-app bun-external; do
         v=$({{just_executable()}} version "$c")
         {{just_executable()}} build-go "$c" "$host_arch"
         pack buildpack package "aliceworks/$c:$v" --path ".build/$c/linux-$host_arch" --target "linux/$host_arch"
@@ -39,11 +39,11 @@ publish-one component registry *flags:
     registry="$2"
     shift 2
     case "$component" in
-        pnpm|pnpm-assets|go-web|node-app|bun|bun-app) ;;
+        pnpm|pnpm-assets|go-web|node-app|bun|bun-app|bun-external) ;;
         *) echo "Unknown buildpack: $component" >&2; exit 1 ;;
     esac
     v=$({{just_executable()}} version "$component")
-    if [[ "$component" == "pnpm" || "$component" == "bun" || "$component" == "bun-app" ]]; then
+    if [[ "$component" == "pnpm" || "$component" == "bun" || "$component" == "bun-app" || "$component" == "bun-external" ]]; then
         for arch in amd64 arm64; do
             {{just_executable()}} build-go "$component" "$arch"
             pack buildpack package "$registry/$component:$v-$arch" \
@@ -67,6 +67,6 @@ publish-one component registry *flags:
 publish registry:
     #!/usr/bin/env bash
     set -euo pipefail
-    for c in pnpm pnpm-assets go-web node-app bun bun-app; do
+    for c in pnpm pnpm-assets go-web node-app bun bun-app bun-external; do
         {{just_executable()}} publish-one "$c" {{quote(registry)}}
     done
